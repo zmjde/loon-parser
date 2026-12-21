@@ -27,4 +27,24 @@ const b64=Buffer.from('trojan://p@x.example:443#X').toString('base64');
 ok(run(b64).includes('trojan=x.example:443'),'Base64 input');
 const nonTcp=run('mierus://u:p@m.example?port=443&protocol=UDP#U');
 ok(nonTcp.includes('mierus://'),'non-TCP Mieru remains unchanged');
-console.log(JSON.stringify({trojan,mieru,qxNative:'pass',loonInput:'pass',base64:'pass',nonTcp:'preserved',tagPrefix:'pass'}));
+const extra=[
+ 'ss://YWVzLTI1Ni1nY206cHc=@ss.example:443#SS',
+ 'vmess://'+Buffer.from(JSON.stringify({add:'vm.example',port:443,id:'uuid',ps:'VM',net:'ws',path:'/ws',host:'cdn.example',tls:'tls'})).toString('base64'),
+ 'vless://uuid@vl.example:443?security=tls&type=ws&host=cdn.example&path=%2Fv#VL',
+ 'anytls://pw@an.example:443?sni=an.example#AN',
+ 'hysteria2://pw@hy.example:443?sni=hy.example&obfs=salamander&obfs-password=op#HY',
+ 'socks://dXNlcjpwYXNzQHNvY2tzLmV4YW1wbGU6MTA4MA==#SOCKS',
+ 'https://user:pass@http.example:443#HTTPS',
+ 'P = https, 192.0.2.1, 443, username=u, password=p, tls-host=example.test',
+ 'hy2://hpw@hyhop.example:8443-8445,9000?insecure=1&hop-interval=10s#HOP',
+ 'ss://'+Buffer.from('chacha20-ietf-poly1305:spass@fullss.example:8388').toString('base64')
+].join('\n');
+const more=run(extra);
+for(const t of ['shadowsocks=ss.example:443','vmess=vm.example:443','vless=vl.example:443','anytls=an.example:443','hysteria2=hy.example:443','socks5=socks.example:1080','http=http.example:443','port-hopping=8443-8445,9000','method=chacha20-ietf-poly1305, password=spass']) ok(more.includes(t),'missing '+t);
+const loonMore=run('S = Shadowsocks, ss.example, 443, aes-128-gcm, "pw"\nV = VLESS, vl.example, 443, "uuid", transport=tcp\nH = Hysteria2, hy.example, 443, "pw"');
+ok(loonMore.includes('shadowsocks=ss.example:443')&&loonMore.includes('vless=vl.example:443')&&loonMore.includes('hysteria2=hy.example:443'),'extended Loon lines');
+const surge=run('S = ss, ss.example, 443, encrypt-method=aes-128-gcm, password=sp, udp-relay=true\nT = trojan, tr.example, 443, password=tp, sni=tr.example, skip-cert-verify=false\nH = http, h.example, 8080, username=u, password=p');
+ok(surge.includes('shadowsocks=ss.example:443, method=aes-128-gcm, password=sp, udp-relay=true, tag=feed-S'),'Surge SS');
+ok(surge.includes('trojan=tr.example:443, password=tp, over-tls=true, tls-verification=true, tls-host=tr.example, tag=feed-T'),'Surge Trojan');
+ok(surge.includes('http=h.example:8080, username=u, password=p, tag=feed-H'),'Surge HTTP');
+console.log(JSON.stringify({trojan,mieru,additionalUris:'pass',extendedLoon:'pass',surge:'pass',qxNative:'pass',loonInput:'pass',base64:'pass',nonTcp:'preserved',tagPrefix:'pass'}));
