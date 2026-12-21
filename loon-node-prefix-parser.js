@@ -1,8 +1,8 @@
 /*
- * Loon 订阅解析插件 v3 · 全格式解析 + 节点名前缀
+ * Loon 订阅解析插件 v3.1 · 全格式解析 + 节点名前缀
  * ---------------------------------------------------------------
  * 输入支持：
- *   Loon 标准行 / 节点 URI（ss ssr vmess vless trojan hysteria2 anytls socks http）
+ *   Loon 标准行 / 节点 URI（ss ssr vmess vless trojan mieru/mierus hysteria2 anytls socks http）
  *   Base64 整份 / Clash YAML（全字段）/ sing-box JSON / V2Ray JSON
  * 输出：Loon 标准节点行
  *
@@ -11,7 +11,7 @@
  * Loon 不支持的协议（tuic / snell / hysteria v1）会被跳过，因为导入也没用。
  *
  * 用法：订阅 = URL,parser-enabled = true,parser-plugin=<本文件URL>,argument="prefix=【1】"
- * 更新：2026-10-29
+ * 更新：2026-12-21（Mieru / mierus URI、Loon Mieru 行、Clash YAML、sing-box Mieru）
  */
 
 (function () {
@@ -75,7 +75,7 @@
     return [v.slice(0, i).replace(/^\[|\]$/g, ''), v.slice(i + 1)];
   }
 
-  var LOON_PROTOCOLS = /^(shadowsocks|shadowsocksr|ss|ssr|vmess|vless|trojan|http|https|socks5|wireguard|hysteria2|hysteria|anytls|tuic|snell)\b/i;
+  var LOON_PROTOCOLS = /^(shadowsocks|shadowsocksr|ss|ssr|vmess|vless|trojan|mieru|http|https|socks5|wireguard|hysteria2|hysteria|anytls|tuic|snell)\b/i;
 
   function dedupe(lines) {
     var seen = {}, out = [];
@@ -284,6 +284,17 @@
       return name + '=' + e.concat(common).join(',');
     }
 
+    if (t === 'mieru') {
+      if (p.username == null || p.password == null) return null;
+      var mi = ['mieru', server, port, JSON.stringify(unq(p.username)), JSON.stringify(unq(p.password))];
+      if (truthy(p.udp)) mi.push('udp=true');
+      if (p['block-quic'] != null) mi.push('block-quic=' + String(p['block-quic']).toLowerCase());
+      if (p['ip-mode']) mi.push('ip-mode=' + unq(p['ip-mode']));
+      if (p['server-dns']) mi.push('server-dns=' + JSON.stringify(unq(p['server-dns'])));
+      if (p['traffic-pattern']) mi.push('traffic-pattern=' + unq(p['traffic-pattern']));
+      return name + '=' + mi.join(',');
+    }
+
     if (t === 'hysteria2' || t === 'hy2') {
       var f = ['Hysteria2', server, port, '"' + unq(p.password || p.auth) + '"'];
       if (sni) f.push('sni=' + sni);
@@ -420,6 +431,16 @@
       e = e.concat(transParams(net, wsPath, wsHost, grpcSvc));
       if (sni) e.push('sni=' + sni);
       return name + '=' + e.concat(common).join(',');
+    }
+    if (t === 'mieru') {
+      var mi = ['mieru', server, port, JSON.stringify(unq(b.username)), JSON.stringify(unq(b.password))];
+      if (b.username == null || b.password == null) return null;
+      if (b.udp != null) mi.push('udp=' + String(truthy(b.udp)));
+      if (b['block-quic'] != null) mi.push('block-quic=' + String(truthy(b['block-quic'])));
+      if (b['ip-mode']) mi.push('ip-mode=' + unq(b['ip-mode']));
+      if (b['server-dns']) mi.push('server-dns=' + JSON.stringify(unq(b['server-dns'])));
+      if (b['traffic-pattern']) mi.push('traffic-pattern=' + unq(b['traffic-pattern']));
+      return name + '=' + mi.join(',');
     }
     if (t === 'hysteria2') {
       var f = ['Hysteria2', server, port, '"' + unq(b.password) + '"'];
@@ -814,6 +835,33 @@
       rest = rest.slice(0, hash);
     }
 
+    if (scheme === 'mieru' || scheme === 'mierus') {
+      var qmi = rest.indexOf('?');
+      if (qmi < 0) return null;
+      var miMain = rest.slice(0, qmi);
+      var miAt = miMain.lastIndexOf('@');
+      if (miAt < 0) return null;
+      var miAuth = miMain.slice(0, miAt);
+      var miServer = miMain.slice(miAt + 1).replace(/^\[|\]$/g, '');
+      try { miAuth = decodeURIComponent(miAuth); } catch (e) {}
+      var miColon = miAuth.indexOf(':');
+      if (miColon < 0 || !miServer) return null;
+      var miUser = miAuth.slice(0, miColon);
+      var miPass = miAuth.slice(miColon + 1);
+      var miQuery = parseQuery(rest.slice(qmi + 1));
+      var miPort = unq(miQuery.port || '');
+      if (!/^\d{1,5}$/.test(miPort) || Number(miPort) < 1 || Number(miPort) > 65535) return null;
+      if (miQuery.protocol && String(miQuery.protocol).toUpperCase() !== 'TCP') return null;
+      var miParams = [];
+      if (miQuery.udp === 'true' || miQuery.udp === 'false') miParams.push('udp=' + miQuery.udp);
+      if (miQuery['block-quic'] === 'true' || miQuery['block-quic'] === 'false') miParams.push('block-quic=' + miQuery['block-quic']);
+      if (miQuery['ip-mode']) miParams.push('ip-mode=' + miQuery['ip-mode']);
+      if (miQuery['server-dns']) miParams.push('server-dns=' + JSON.stringify(miQuery['server-dns']));
+      if (miQuery['traffic-pattern']) miParams.push('traffic-pattern=' + miQuery['traffic-pattern']);
+      var miName = name || miServer + ':' + miPort;
+      return miName + '=mieru,' + miServer + ',' + miPort + ',' + JSON.stringify(miUser) + ',' + JSON.stringify(miPass) + (miParams.length ? ',' + miParams.join(',') : '');
+    }
+
     if (scheme === 'ssr') return parseSSR(line);
 
     if (scheme === 'ss') {
@@ -948,7 +996,7 @@
   // Loon 订阅标准：协议名小写（官方 Hysteria2 除外）
   var PROTO_CANON = {
     'Shadowsocks': 'shadowsocks', 'ShadowsocksR': 'shadowsocksr',
-    'VMess': 'vmess', 'VLESS': 'vless', 'Trojan': 'trojan',
+    'VMess': 'vmess', 'VLESS': 'vless', 'Trojan': 'trojan', 'Mieru': 'mieru', 'mieru': 'mieru',
     'Hysteria2': 'Hysteria2', 'Hysteria': 'hysteria',
     'WireGuard': 'wireguard', 'http': 'http', 'https': 'https'
   };
@@ -1048,13 +1096,13 @@
     if (s1 !== null) return s1;
 
     var hasUri = /:\/\//.test(text);
-    var hasLoon = /\S\s*=\s*(shadowsocks|vmess|vless|trojan|anytls|hysteria2?|ss|socks5)\b/i.test(text);
+    var hasLoon = /\S\s*=\s*(shadowsocks|vmess|vless|trojan|mieru|anytls|hysteria2?|ss|socks5)\b/i.test(text);
     if (!hasUri && !hasLoon) {
       var dec = b64(text);
       if (dec) {
         var s2 = tryStructured(dec);
         if (s2 !== null) return s2;
-        if (/:\/\//.test(dec) || /\S\s*=\s*(shadowsocks|vmess|vless|trojan|anytls|hysteria2?|ss|socks5)\b/i.test(dec)) text = dec;
+        if (/:\/\//.test(dec) || /\S\s*=\s*(shadowsocks|vmess|vless|trojan|mieru|anytls|hysteria2?|ss|socks5)\b/i.test(dec)) text = dec;
       }
     }
 
