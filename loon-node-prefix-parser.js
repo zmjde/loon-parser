@@ -298,8 +298,10 @@
     if (t === 'hysteria2' || t === 'hy2') {
       var f = ['Hysteria2', server, port, '"' + unq(p.password || p.auth) + '"'];
       if (sni) f.push('sni=' + sni);
+      if (p['block-quic'] != null) f.push('block-quic=' + String(truthy(p['block-quic'])));
       if (p.obfs) f.push('obfs=' + unq(p.obfs));
       if (p['obfs-password']) f.push('obfs-password=' + unq(p['obfs-password']));
+      f.push('block-quic=' + String(p['block-quic'] == null ? false : truthy(p['block-quic'])));
       return name + '=' + f.concat(common).join(',');
     }
 
@@ -445,6 +447,7 @@
     if (t === 'hysteria2') {
       var f = ['Hysteria2', server, port, '"' + unq(b.password) + '"'];
       if (sni) f.push('sni=' + sni);
+      f.push('block-quic=' + String(b['block-quic'] == null ? false : truthy(b['block-quic'])));
       return name + '=' + f.concat(common).join(',');
     }
     if (t === 'anytls') {
@@ -969,6 +972,7 @@
       if (q2.sni) hy.push('sni=' + q2.sni);
       if (q2.obfs) hy.push('obfs=' + q2.obfs);
       if (q2['obfs-password']) hy.push('obfs-password=' + q2['obfs-password']);
+      if (q2['block-quic'] != null) hy.push('block-quic=' + String(truthy(q2['block-quic'])));
       if (q2.insecure === '1' || q2.allowInsecure === '1') hy.push('skip-cert-verify=true');
       return nm2 + '=' + hy.join(',');
     }
@@ -1019,9 +1023,11 @@
     var eq = t.indexOf('=');
     if (eq > 0 && LOON_PROTOCOLS.test(t.slice(eq + 1).trim())) {
       var nm = t.slice(0, eq).replace(/\s+$/, '');
+      var body = t.slice(eq);
+      // Hysteria2 defaults to allowing QUIC in generated profiles unless the source explicitly sets a value.
+      if (/^\s*Hysteria2\s*,/i.test(body.slice(1)) && !/(?:^|,)\s*block-quic\s*=/i.test(body)) body += ',block-quic=false';
       if (nm.indexOf(PREFIX) !== 0) nm = PREFIX + nm;
-      // 原样保留等号两侧形态（机场给出的 '名=协议' 已被 Loon 接受，不要改动）
-      return nm + t.slice(eq);
+      return nm + body;
     }
     var hash = t.indexOf('#');
     if (t.indexOf('://') > 0) {

@@ -139,7 +139,7 @@
     }
     if (scheme === 'hysteria2' || scheme === 'hy2') {
       if(!server)return null;port=port||'443';var hp2=['password='+quote(pass),'udp-relay=true','tls-verification='+(q.insecure==='1'||q.allowinsecure==='1'?'false':'true')];if(q.sni||q.peer)hp2.push('tls-host='+(q.sni||q.peer));
-      var ports=q['port-hopping']||q.mport||(/[, -]/.test(port)?port:'');if(ports){hp2.push('port-hopping='+ports);port=String(ports).split(/[,-]/)[0];}if(q['hop-interval']||q['port-hopping-interval'])hp2.push('port-hopping-interval='+(q['hop-interval']||q['port-hopping-interval']));if(q['obfs-password'])hp2.push('obfs=salamander','obfs-password='+quote(q['obfs-password']));if(q.down||q['download-bandwidth'])hp2.push('download-bandwidth='+String(q.down||q['download-bandwidth']).replace(/\\s*mbps$/i,''));
+      var ports=q['port-hopping']||q.mport||(/[, -]/.test(port)?port:'');if(ports){hp2.push('port-hopping='+ports);port=String(ports).split(/[,-]/)[0];}if(q['hop-interval']||q['port-hopping-interval'])hp2.push('port-hopping-interval='+(q['hop-interval']||q['port-hopping-interval']));if(q['obfs-password'])hp2.push('obfs=salamander','obfs-password='+quote(q['obfs-password']));if(q.down||q['download-bandwidth'])hp2.push('download-bandwidth='+String(q.down||q['download-bandwidth']).replace(/\\s*mbps$/i,''));if(q['block-quic']!=null)hp2.push('block-quic='+String(bool(q['block-quic'])));else hp2.push('block-quic=false');
       return line('hysteria2',server+':'+port,hp2,name||server+'-'+port);
     }
     if (scheme === 'http' || scheme === 'https') {
@@ -214,7 +214,7 @@
     else if(kind==='trojan'){out=['password='+quote(p.password||''),'over-tls=true','tls-verification='+String(!bool(p['skip-cert-verify']))];if(p.sni||p['tls-host'])out.push('tls-host='+(p.sni||p['tls-host']));if(p.obfs==='wss'||p.obfs==='ws'){out.push('obfs='+p.obfs);if(p['obfs-host'])out.push('obfs-host='+p['obfs-host']);if(p['obfs-uri'])out.push('obfs-uri='+p['obfs-uri']);}}
     else if(kind==='vless'){out=['method=none','password='+quote(p.password||''),'udp-relay='+String(bool(p['udp-relay']))];if(p.obfs)out.push('obfs='+p.obfs);if(p['obfs-host'])out.push('obfs-host='+p['obfs-host']);if(p['obfs-uri'])out.push('obfs-uri='+p['obfs-uri']);if(p.sni)out.push('tls-host='+p.sni);}
     else if(kind==='anytls'){type='anytls';out=['password='+quote(p.password||''),'over-tls=true','udp-relay='+String(bool(p['udp-relay']))];if(p.sni)out.push('tls-host='+p.sni);}
-    else if(kind==='hy2')type='hysteria2';
+    else if(kind==='hy2'||kind==='hysteria2'){type='hysteria2';out=['password='+quote(p.password||''),'udp-relay='+String(bool(p['udp-relay'])),'block-quic='+(p['block-quic']!=null?String(bool(p['block-quic'])):'false')];if(p.sni)out.push('tls-host='+p.sni);if(p['skip-cert-verify'])out.push('skip-cert-verify='+String(bool(p['skip-cert-verify'])));}
     else {type='http';if(p.username)out.push('username='+quote(p.username));if(p.password)out.push('password='+quote(p.password));if(originalKind==='https'||bool(p['over-tls']))out.push('over-tls=true');if(p.sni)out.push('tls-host='+p.sni);}
     return line(type,server+':'+port,out,tag);
   }
@@ -227,9 +227,16 @@
     var tag = '';
     fields.forEach(function (p) { var x = p.match(/^tag\s*=\s*(.*)$/i); if (x) tag = unq(x[1]); });
     if (!tag) { var addr = hp(endpoint); tag = addr[0] + (addr[1] ? '-' + addr[1] : ''); }
-    if (!prefix || safeTag(tag).indexOf(prefix + '-') === 0 || safeTag(tag) === prefix) return raw;
-    fields = fields.filter(function (p) { return !/^tag\s*=/i.test(p); });
-    return m[1].toLowerCase() + '=' + endpoint + (fields.length ? ', ' + fields.join(', ') : '') + ', tag=' + withPrefix(tag);
+    var changed = false;
+    if (m[1].toLowerCase() === 'hysteria2' && !fields.some(function (p) { return /^block-quic\s*=/i.test(p); })) {
+      fields.push('block-quic=false'); changed = true;
+    }
+    if (prefix && safeTag(tag).indexOf(prefix + '-') !== 0 && safeTag(tag) !== prefix) {
+      fields = fields.filter(function (p) { return !/^tag\s*=/i.test(p); });
+      tag = withPrefix(tag);
+      changed = true;
+    }
+    return changed ? m[1].toLowerCase() + '=' + endpoint + (fields.length ? ', ' + fields.join(', ') : '') + ', tag=' + tag : raw;
   }
   function decode64(s) {
     try {
